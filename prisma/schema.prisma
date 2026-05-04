@@ -1,0 +1,365 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  preparing
+  ready
+  delivered
+  cancelled
+
+  @@map("order_status")
+}
+
+// ─────────────────────────────────────────
+// TENANTS (multi-tenancy)
+// ─────────────────────────────────────────
+
+model Tenant {
+  id                      String    @id @default(uuid())
+  slug                    String    @unique
+  name                    String
+  logoUrl                 String?   @map("logo_url")
+  phone                   String?
+  address                 String?
+  city                    String?
+  isOpen                  Boolean   @map("is_open")
+  pixKey                  String?   @map("pix_key")
+  pixKeyType              String?   @map("pix_key_type")
+  paymentMethods          String[]  @map("payment_methods")
+  mpAccessToken           String?   @map("mp_access_token")
+  mpRefreshToken          String?   @map("mp_refresh_token")
+  mpUserId                String?   @map("mp_user_id")
+  mpPublicKey             String?   @map("mp_public_key")
+  mpConnectedAt           DateTime? @map("mp_connected_at")
+  whatsappEnabled         Boolean?  @map("whatsapp_enabled")
+  whatsappInstanceId      String?   @map("whatsapp_instance_id")
+  whatsappToken           String?   @map("whatsapp_token")
+  description             String?
+  plan                    String
+  planExpiresAt           DateTime? @map("plan_expires_at")
+  trialStartedAt          DateTime? @map("trial_started_at")
+  isBlocked               Boolean?  @map("is_blocked")
+  primaryColor            String?   @map("primary_color")
+  bannerUrl               String?   @map("banner_url")
+  buttonTextColor         String?   @map("button_text_color")
+  instagramUrl            String?   @map("instagram_url")
+  whatsappUrl             String?   @map("whatsapp_url")
+  rodizioPricePerPerson  Decimal?  @map("rodizio_price_per_person")
+  rodozioPricePerTable    Decimal?  @map("rodizio_price_per_table")
+  createdAt               DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  tenantUsers    TenantUser[]
+  categories     Category[]
+  products       Product[]
+  addons         Addon[]
+  orders         Order[]
+  customers      Customer[]
+  tables         Table[]
+  bills          Bill[]
+  kitchenTickets KitchenTicket[]
+  deliveryZones  DeliveryZone[]
+  payments       Payment[]
+  coupons        Coupon[]
+  invites        Invite[]
+
+  @@map("tenants")
+}
+
+// ─────────────────────────────────────────
+// USERS & PROFILES
+// ─────────────────────────────────────────
+
+model Profile {
+  id   String @id // mesmo ID do auth.users do Supabase
+  role String
+
+  tenantUsers TenantUser[]
+
+  @@map("profiles")
+}
+
+model TenantUser {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  tenantId     String   @map("tenant_id")
+  role         String
+  soundEnabled Boolean? @map("sound_enabled")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  profile Profile @relation(fields: [userId], references: [id])
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_users")
+}
+
+model Invite {
+  id        String    @id @default(uuid())
+  email     String
+  tenantId  String    @map("tenant_id")
+  role      String
+  used      Boolean?  @default(false)
+  createdAt DateTime? @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("invites")
+}
+
+// ─────────────────────────────────────────
+// CARDÁPIO
+// ─────────────────────────────────────────
+
+model Category {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  name      String
+  emoji     String?
+  sortOrder Int      @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  categoryId  String?  @map("category_id")
+  name        String
+  description String?
+  price       Decimal
+  imageUrl    String?  @map("image_url")
+  isAvailable Boolean  @map("is_available")
+  sortOrder   Int      @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  category   Category?   @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("products")
+}
+
+model Addon {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  name        String
+  price       Decimal
+  isAvailable Boolean  @map("is_available")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("addons")
+}
+
+// ─────────────────────────────────────────
+// CLIENTES & ENTREGAS
+// ─────────────────────────────────────────
+
+model Customer {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  name      String
+  phone     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  orders Order[]
+
+  @@map("customers")
+}
+
+model DeliveryZone {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  neighborhood String
+  fee          Decimal
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("delivery_zones")
+}
+
+// ─────────────────────────────────────────
+// PDV — MESAS & COMANDAS
+// ─────────────────────────────────────────
+
+model Table {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  number    Int
+  label     String?
+  status    String
+  isActive  Boolean? @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  bills  Bill[]
+
+  @@map("tables")
+}
+
+model Bill {
+  id                    String    @id @default(uuid())
+  tenantId              String    @map("tenant_id")
+  tableId               String    @map("table_id")
+  status                String
+  serviceCharge         Boolean   @map("service_charge")
+  paymentMethod         String?   @map("payment_method")
+  subtotal              Decimal?
+  serviceAmount         Decimal?  @map("service_amount")
+  total                 Decimal?
+  type                  String?
+  rodiziopeople         Int?      @map("rodizio_people")
+  rodozioPricePerPerson Decimal?  @map("rodizio_price_per_person")
+  rodozioPricePerTable  Decimal?  @map("rodizio_price_per_table")
+  openedAt              DateTime  @map("opened_at")
+  closedAt              DateTime? @map("closed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  table          Table           @relation(fields: [tableId], references: [id])
+  orders         Order[]
+  kitchenTickets KitchenTicket[]
+
+  @@map("bills")
+}
+
+model KitchenTicket {
+  id        String    @id @default(uuid())
+  tenantId  String    @map("tenant_id")
+  billId    String    @map("bill_id")
+  status    String
+  sentAt    DateTime  @map("sent_at")
+  readyAt   DateTime? @map("ready_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  bill       Bill        @relation(fields: [billId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("kitchen_tickets")
+}
+
+// ─────────────────────────────────────────
+// PEDIDOS
+// ─────────────────────────────────────────
+
+model Order {
+  id                    String      @id @default(uuid())
+  tenantId              String      @map("tenant_id")
+  customerId            String?     @map("customer_id")
+  billId                String?     @map("bill_id")
+  orderNumber           Int         @map("order_number")
+  status                OrderStatus
+  source                String
+  paymentMethod         String      @map("payment_method")
+  paymentStatus         String      @map("payment_status")
+  subtotal              Decimal
+  deliveryFee           Decimal     @map("delivery_fee")
+  discountAmount        Decimal?    @map("discount_amount")
+  couponCode            String?     @map("coupon_code")
+  total                 Decimal
+  observation           String?
+  deliveryAddress       Json?       @map("delivery_address")
+  estimatedDeliveryTime String?     @map("estimated_delivery_time")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  customer   Customer?   @relation(fields: [customerId], references: [id])
+  bill       Bill?       @relation(fields: [billId], references: [id])
+  orderItems OrderItem[]
+  payments   Payment[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String   @id @default(uuid())
+  orderId         String   @map("order_id")
+  productId       String?  @map("product_id")
+  kitchenTicketId String?  @map("kitchen_ticket_id")
+  productName     String   @map("product_name")
+  quantity        Int
+  unitPrice       Decimal  @map("unit_price")
+  selectedAddons  Json?    @map("selected_addons")
+  observation     String?
+  kitchenStatus   String?  @map("kitchen_status")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  order         Order          @relation(fields: [orderId], references: [id])
+  product       Product?       @relation(fields: [productId], references: [id])
+  kitchenTicket KitchenTicket? @relation(fields: [kitchenTicketId], references: [id])
+
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────
+// PAGAMENTOS
+// ─────────────────────────────────────────
+
+model Payment {
+  id              String    @id @default(uuid())
+  tenantId        String    @map("tenant_id")
+  orderId         String    @map("order_id")
+  mpPaymentId     String?   @unique @map("mp_payment_id")
+  mpStatus        String?   @map("mp_status")
+  mpStatusDetail  String?   @map("mp_status_detail")
+  paymentMethod   String?   @map("payment_method")
+  amount          Decimal
+  mpFee           Decimal?  @map("mp_fee")
+  netAmount       Decimal?  @map("net_amount")
+  rawResponse     Json?     @map("raw_response")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────
+// CUPONS
+// ─────────────────────────────────────────
+
+model Coupon {
+  id            String    @id @default(uuid())
+  tenantId      String?   @map("tenant_id")
+  code          String
+  title         String?
+  description   String?
+  imageUrl      String?   @map("image_url")
+  discountType  String    @map("discount_type")
+  discountValue Decimal   @map("discount_value")
+  minOrderValue Decimal?  @map("min_order_value")
+  maxUses       Int?      @map("max_uses")
+  usedCount     Int?      @map("used_count")
+  expiresAt     DateTime? @map("expires_at")
+  active        Boolean?  @default(true)
+  createdAt     DateTime? @default(now()) @map("created_at")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@map("coupons")
+}
